@@ -1,0 +1,729 @@
+COMPUTER NETWORKS LAB - PROGRAMS 1 TO 10
+========================================
+
+SOURCE
+------
+Prepared from the uploaded CN-LAB-STUDY-GUIDE.pdf. The code below uses the guide's
+short, tested versions. Program 1 contains both TCP and UDP parts. Programs 1-5
+are NS2 TCL simulations with AWK trace analysis. Programs 6-10 are C programs.
+
+IMPORTANT
+---------
+1. Save every code block using the exact filename shown above it.
+2. For NS2 programs (1-5), run the TCL file first, then run its AWK file on the
+   trace file created by the TCL simulation.
+3. For C programs (6-9), compile with gcc and run the executable.
+4. Program 10 requires two terminals: start the server first, then run the client.
+5. For NS2, the NAM animation may open after the simulation. Press Play and close
+   the NAM window before running the AWK command if the terminal is still busy.
+
+NS2 QUICK COMMANDS
+------------------
+Program 1 - TCP:
+    ns P1tcp.tcl
+    awk -f P1tcp.awk 1.tr
+
+Program 1 - UDP:
+    ns P1udp.tcl
+    awk -f P1udp.awk lab1.tr
+
+Program 2:
+    ns P2.tcl
+    awk -f P2.awk p2.tr
+
+Program 3:
+    ns P3ping.tcl
+    awk -f P3ping.awk p3ping.tr
+
+Program 4:
+    ns P4.tcl
+    awk -f P4.awk p4.tr
+
+Program 5:
+    ns P5.tcl
+    awk -f P5.awk p5.tr
+
+
+============================================================
+PROGRAM 1A - POINT-TO-POINT NETWORK USING TCP
+============================================================
+
+Filename: P1tcp.tcl
+-------------------
+set ns [new Simulator]
+set tf [open 1.tr w]
+$ns trace-all $tf
+set nf [open 1.nam w]
+$ns namtrace-all $nf
+
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+
+$ns duplex-link $n1 $n2 1000Kb 60ms DropTail
+$ns duplex-link $n2 $n3 500Kb 60ms DropTail
+$ns queue-limit $n1 $n2 14
+$ns queue-limit $n2 $n3 4
+
+set tcp [new Agent/TCP]
+$tcp set packetSize_ 1500
+$ns attach-agent $n1 $tcp
+set sink [new Agent/TCPSink]
+$ns attach-agent $n3 $sink
+$ns connect $tcp $sink
+set ftp [new Application/FTP]
+$ftp attach-agent $tcp
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam 1.nam &
+    exit 0
+}
+
+$ns at 0.2 "$ftp start"
+$ns at 5.0 "$ftp stop"
+$ns at 6.0 "finish"
+$ns run
+
+Filename: P1tcp.awk
+-------------------
+$1=="d" { count++ }
+END { printf("No of packets dropped: %d\n", count) }
+
+
+============================================================
+PROGRAM 1B - POINT-TO-POINT NETWORK USING UDP
+============================================================
+
+Filename: P1udp.tcl
+-------------------
+set ns [new Simulator]
+set tf [open lab1.tr w]
+$ns trace-all $tf
+set nf [open lab1.nam w]
+$ns namtrace-all $nf
+
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+
+$ns duplex-link $n0 $n2 10kb 100ms DropTail
+$ns duplex-link $n1 $n2 10kb 10ms DropTail
+$ns queue-limit $n0 $n2 5
+$ns queue-limit $n1 $n2 5
+
+set udp0 [new Agent/UDP]
+set udp1 [new Agent/UDP]
+$ns attach-agent $n0 $udp0
+$ns attach-agent $n1 $udp1
+set null0 [new Agent/Null]
+$ns attach-agent $n2 $null0
+$ns connect $udp0 $null0
+$ns connect $udp1 $null0
+
+set cbr0 [new Application/Traffic/CBR]
+set cbr1 [new Application/Traffic/CBR]
+$cbr0 attach-agent $udp0
+$cbr1 attach-agent $udp1
+$cbr0 set packetSize_ 500
+$cbr1 set packetSize_ 500
+$cbr0 set interval_ 0.01
+$cbr1 set interval_ 0.01
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam lab1.nam &
+    exit 0
+}
+
+$ns at 0.1 "$cbr0 start"
+$ns at 0.1 "$cbr1 start"
+$ns at 9.5 "$cbr0 stop"
+$ns at 10.0 "$cbr1 stop"
+$ns at 10.0 "finish"
+$ns run
+
+Filename: P1udp.awk
+-------------------
+$1=="d" { count++ }
+END { printf("The Total no of Packets Dropped due to Congestion : %d\n", count) }
+
+
+============================================================
+PROGRAM 2 - FOUR-NODE NETWORK: TCP AND UDP PACKETS SENT
+============================================================
+
+Filename: P2.tcl
+----------------
+set ns [new Simulator]
+set tf [open p2.tr w]
+$ns trace-all $tf
+set nf [open p2.nam w]
+$ns namtrace-all $nf
+
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+
+$ns duplex-link $n0 $n2 100Mb 1ms DropTail
+$ns duplex-link $n1 $n2 100Mb 1ms DropTail
+$ns duplex-link $n2 $n3 100Mb 1ms DropTail
+
+set tcp [new Agent/TCP]
+$ns attach-agent $n0 $tcp
+set sink [new Agent/TCPSink]
+$ns attach-agent $n3 $sink
+$ns connect $tcp $sink
+set ftp [new Application/FTP]
+$ftp attach-agent $tcp
+
+set udp [new Agent/UDP]
+$ns attach-agent $n1 $udp
+set null [new Agent/Null]
+$ns attach-agent $n3 $null
+$ns connect $udp $null
+set cbr [new Application/Traffic/CBR]
+$cbr attach-agent $udp
+$cbr set packetSize_ 500
+$cbr set interval_ 0.01
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam p2.nam &
+    exit 0
+}
+
+$ns at 0.1 "$cbr start"
+$ns at 0.2 "$ftp start"
+$ns at 9.5 "$cbr stop"
+$ns at 10.0 "finish"
+$ns run
+
+Filename: P2.awk
+----------------
+$1=="r" && $3=="2" && $4=="3" && $5=="tcp" { tcp++ }
+$1=="r" && $3=="2" && $4=="3" && $5=="cbr" { udp++ }
+END {
+    printf("Total number of packets sent by TCP : %d\n", tcp)
+    printf("Total number of packets sent by UDP : %d\n", udp)
+}
+
+
+============================================================
+PROGRAM 3 - PING OVER NODES: PACKETS DROPPED DUE TO CONGESTION
+============================================================
+
+Filename: P3ping.tcl
+--------------------
+set ns [new Simulator]
+set tf [open p3ping.tr w]
+$ns trace-all $tf
+set nf [open p3ping.nam w]
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 7} {incr i} { set n($i) [$ns node] }
+
+$ns duplex-link $n(0) $n(2) 100Mb 300ms DropTail
+$ns duplex-link $n(2) $n(6) 1Mb 300ms DropTail
+$ns duplex-link $n(5) $n(2) 100Mb 300ms DropTail
+$ns duplex-link $n(2) $n(4) 1Mb 300ms DropTail
+$ns duplex-link $n(3) $n(2) 1Mb 300ms DropTail
+$ns duplex-link $n(1) $n(2) 1Mb 300ms DropTail
+$ns queue-limit $n(0) $n(2) 5
+$ns queue-limit $n(2) $n(6) 2
+$ns queue-limit $n(2) $n(4) 3
+$ns queue-limit $n(5) $n(2) 5
+
+foreach i {0 4 5 6} {
+    set ping($i) [new Agent/Ping]
+    $ns attach-agent $n($i) $ping($i)
+}
+
+foreach i {0 5} {
+    $ping($i) set packetSize_ 50000
+    $ping($i) set interval_ 0.0001
+}
+
+$ns connect $ping(0) $ping(4)
+$ns connect $ping(5) $ping(6)
+
+Agent/Ping instproc recv {from rtt} {
+    $self instvar node_
+    puts "The node [$node_ id] received a reply from $from with the round trip time of $rtt"
+}
+
+foreach i {0 5} {
+    foreach t {0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9} {
+        $ns at $t "$ping($i) send"
+    }
+}
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam p3ping.nam &
+    exit 0
+}
+
+$ns at 5.0 "finish"
+$ns run
+
+Filename: P3ping.awk
+--------------------
+$1=="d" { count++ }
+END { printf("The total no of packets dropped due to congestion %d\n", count) }
+
+
+============================================================
+PROGRAM 4 - ETHERNET LAN: COLLISIONS
+============================================================
+
+Filename: P4.tcl
+----------------
+set ns [new Simulator]
+set tf [open p4.tr w]
+$ns trace-all $tf
+set nf [open p4.nam w]
+$ns namtrace-all $nf
+
+for {set i 0} {$i < 5} {incr i} { set n($i) [$ns node] }
+
+$ns make-lan -trace on "$n(0) $n(1) $n(2) $n(3) $n(4)" 100Mb 10ms LL Queue/DropTail Mac/802_3
+
+set tcp0 [new Agent/TCP]
+$ns attach-agent $n(0) $tcp0
+set sink2 [new Agent/TCPSink]
+$ns attach-agent $n(2) $sink2
+$ns connect $tcp0 $sink2
+set ftp0 [new Application/FTP]
+$ftp0 attach-agent $tcp0
+
+set udp2 [new Agent/UDP]
+$ns attach-agent $n(2) $udp2
+set null1 [new Agent/Null]
+$ns attach-agent $n(1) $null1
+$ns connect $udp2 $null1
+set cbr2 [new Application/Traffic/CBR]
+$cbr2 attach-agent $udp2
+$cbr2 set interval_ 0.001
+
+set tcp1 [new Agent/TCP]
+$ns attach-agent $n(1) $tcp1
+set sink3 [new Agent/TCPSink]
+$ns attach-agent $n(3) $sink3
+$ns connect $tcp1 $sink3
+set ftp1 [new Application/FTP]
+$ftp1 attach-agent $tcp1
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam p4.nam &
+    exit 0
+}
+
+$ns at 0.1 "$cbr2 start"
+$ns at 1.2 "$ftp1 start"
+$ns at 1.3 "$ftp0 start"
+$ns at 9.5 "$cbr2 stop"
+$ns at 9.5 "$ftp1 stop"
+$ns at 10.0 "finish"
+$ns run
+
+Filename: P4.awk
+----------------
+$1=="c" { count++ }
+END { printf("The total Packet Collision %d\n", count) }
+
+
+============================================================
+PROGRAM 5 - WIRELESS LAN (ESS): THROUGHPUT
+============================================================
+
+Filename: P5.tcl
+----------------
+set ns [new Simulator]
+set tf [open p5.tr w]
+$ns trace-all $tf
+set nf [open p5.nam w]
+$ns namtrace-all-wireless $nf 700 700
+
+set topo [new Topography]
+$topo load_flatgrid 700 700
+create-god 4
+
+$ns node-config -adhocRouting DSDV -llType LL -ifqType Queue/DropTail -ifqLen 50 \
+    -macType Mac/802_11 -phyType Phy/WirelessPhy -channelType Channel/WirelessChannel \
+    -propType Propagation/TwoRayGround -antType Antenna/OmniAntenna \
+    -topoInstance $topo -agentTrace ON -routerTrace ON
+
+# Four nodes placed diagonally at (50,50), (200,200), (400,400), (600,600).
+foreach i {0 1 2 3} xy {50 200 400 600} {
+    set n($i) [$ns node]
+    $n($i) set X_ $xy
+    $n($i) set Y_ $xy
+    $n($i) set Z_ 0
+    $ns at 0.1 "$n($i) setdest $xy $xy 25"
+}
+
+# Two TCP/FTP flows: n0 -> n1 and n2 -> n3.
+foreach {src dst} {0 1 2 3} {
+    set tcp($src) [new Agent/TCP]
+    $ns attach-agent $n($src) $tcp($src)
+    set sink($dst) [new Agent/TCPSink]
+    $ns attach-agent $n($dst) $sink($dst)
+    $ns connect $tcp($src) $sink($dst)
+    set ftp($src) [new Application/FTP]
+    $ftp($src) attach-agent $tcp($src)
+}
+
+$ns at 5 "$ftp(0) start"
+$ns at 10 "$ftp(2) start"
+$ns at 100 "$n(2) setdest 500 500 25"
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam p5.nam &
+    exit 0
+}
+
+$ns at 250 "finish"
+$ns run
+
+Filename: P5.awk
+----------------
+$1=="r" && $3=="_1_" && $4=="AGT" { bytes1 += $8; t1 = $2 }
+$1=="r" && $3=="_3_" && $4=="AGT" { bytes2 += $8; t2 = $2 }
+END {
+    printf("The Throughput from n0 to n1: %f Mbps\n", bytes1*8/(t1*1000000))
+    printf("The Throughput from n2 to n3: %f Mbps\n", bytes2*8/(t2*1000000))
+}
+
+
+============================================================
+PROGRAM 6 - ERROR DETECTION USING CRC-CCITT (16-BIT)
+============================================================
+
+Filename: P6.c
+--------------
+#include <stdio.h>
+#include <string.h>
+
+char g[] = "10001000000100001";      /* CRC-CCITT: x^16 + x^12 + x^5 + 1 */
+char t[128], cs[128];
+int a, N = 17;
+
+void crc()          /* divide t by g (mod-2); the last 16 bits are the checksum */
+{
+    char r[128];
+    int i, j;
+    strcpy(r, t);
+    for (i = 0; i < a; i++)
+        if (r[i] == '1')
+            for (j = 0; j < N; j++)
+                r[i + j] = (r[i + j] == g[j]) ? '0' : '1';
+    strcpy(cs, r + a);
+}
+
+int main()
+{
+    int e;
+    printf("\nEnter poly : ");
+    scanf("%s", t);
+    printf("\nGenerating Polynomial is : %s", g);
+    a = strlen(t);
+    for (e = a; e < a + N - 1; e++) t[e] = '0';
+    t[e] = '\0';
+    printf("\nModified t[u] is : %s", t);
+    crc();
+    printf("\nChecksum is : %s", cs);
+    strcpy(t + a, cs);
+    printf("\nFinalCodeword is : %s", t);
+    printf("\nTest Error detection 0(yes) 1(no) ? : ");
+    scanf("%d", &e);
+    if (e == 0) {
+        printf("Enter position where error is to inserted : ");
+        scanf("%d", &e);
+        t[e] = (t[e] == '0') ? '1' : '0';
+        printf("Errorneous data: %s\n", t);
+    }
+    crc();
+    printf("%s", strchr(cs, '1') ? "Error detected." : "No Error Detected.");
+    return 0;
+}
+
+Compile and run:
+    gcc P6.c -o P6
+    ./P6
+
+
+============================================================
+PROGRAM 7 - DISTANCE VECTOR ROUTING
+============================================================
+
+Filename: P7.c
+--------------
+#include <stdio.h>
+
+int main()
+{
+    int n, i, j, k, g[10][10], nbr[10][10], via[10][10], changed;
+
+    printf("Enter the value of number of nodes: ");
+    scanf("%d", &n);
+
+    printf("\nEnter the routing table (999 = no link):\n");
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++) {
+            scanf("%d", &g[i][j]);
+            nbr[i][j] = (g[i][j] != 999);
+            via[i][j] = i;
+        }
+
+    do {
+        changed = 0;
+        for (i = 0; i < n; i++)
+            for (j = 0; j < n; j++)
+                if (nbr[i][j])
+                    for (k = 0; k < n; k++)
+                        if (g[i][j] + g[j][k] < g[i][k]) {
+                            g[i][k] = g[i][j] + g[j][k];
+                            via[i][k] = j;
+                            changed = 1;
+                        }
+    } while (changed);
+
+    for (i = 0; i < n; i++) {
+        printf("Table for router %c:\n", 'a' + i);
+        for (j = 0; j < n; j++)
+            printf("%c :: %d via %c\n", 'a' + j, g[i][j], 'a' + via[i][j]);
+    }
+    return 0;
+}
+
+Compile and run:
+    gcc P7.c -o P7
+    ./P7
+
+Input note: Enter n, then n x n costs. Use 0 on the diagonal and 999
+where there is no direct link.
+
+
+============================================================
+PROGRAM 8 - LINK STATE ROUTING (DIJKSTRA)
+============================================================
+
+Filename: P8.c
+--------------
+#include <stdio.h>
+
+int main()
+{
+    int n, c[10][10], d[10], p[10], done[10] = {0}, i, j, u, src;
+
+    printf("Enter the number of nodes in the network\n");
+    scanf("%d", &n);
+    printf("Enter the cost n between every nodes\n");
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++)
+            scanf("%d", &c[i][j]);
+    printf("enter the source node\n");
+    scanf("%d", &src);
+
+    for (i = 0; i < n; i++) { d[i] = c[src][i]; p[i] = src; }
+    done[src] = 1;
+    for (i = 1; i < n; i++) {
+        u = -1;
+        for (j = 0; j < n; j++)
+            if (!done[j] && (u == -1 || d[j] < d[u])) u = j;
+        done[u] = 1;
+        for (j = 0; j < n; j++)
+            if (!done[j] && d[u] + c[u][j] < d[j]) {
+                d[j] = d[u] + c[u][j];
+                p[j] = u;
+            }
+    }
+
+    for (j = 0; j < n; j++) {
+        if (j == src) continue;
+        if (d[j] >= 999) {
+            printf("%d is not reachable from %d\n", j, src);
+            continue;
+        }
+        for (i = j; i != src; i = p[i]) printf("%d<-", i);
+        printf("%d=%d\n", src, d[j]);
+    }
+    return 0;
+}
+
+Compile and run:
+    gcc P8.c -o P8
+    ./P8
+
+Input note: Enter n, the n x n cost matrix (use 999 for no direct link),
+then the source node number. Node numbering starts at 0. Dijkstra requires
+non-negative link costs.
+
+
+============================================================
+PROGRAM 9 - CONGESTION CONTROL USING LEAKY BUCKET
+============================================================
+
+Filename: P9.c
+--------------
+#include <stdio.h>
+
+int main()
+{
+    int cap, rate, n, i, in[25], left = 0, recv, sent, drop;
+
+    printf("Enter The Bucket Size\n");
+    scanf("%d", &cap);
+    printf("Enter The Operation Rate\n");
+    scanf("%d", &rate);
+    printf("Enter The No. Of Seconds You Want To Stimulate\n");
+    scanf("%d", &n);
+
+    for (i = 0; i < n; i++) {
+        printf("Enter The Size Of The Packet Entering At %d sec\n", i + 1);
+        scanf("%d", &in[i]);
+    }
+
+    printf("\nSecond|Packet Recieved|Packet Sent|Packet Left|Packet Dropped|\n");
+    printf("-------------------------------------------------------------------------------\n");
+
+    for (i = 0; i < n || left > 0; i++) {
+        recv = (i < n) ? in[i] : 0;
+        left += recv;
+        drop = (left > cap) ? left - cap : 0;
+        left -= drop;
+        sent = (left < rate) ? left : rate;
+        left -= sent;
+        printf("%d\t%d\t\t%d\t\t%d\t\t%d\n", i + 1, recv, sent, left, drop);
+    }
+    return 0;
+}
+
+Compile and run:
+    gcc P9.c -o P9
+    ./P9
+
+Input note: The program stores up to 25 seconds of packet inputs.
+
+
+============================================================
+PROGRAM 10 - TCP SOCKETS: FILE TRANSFER CLIENT/SERVER
+============================================================
+
+Create a small text file named 'file' in the same directory as server.c.
+Start the server in Terminal 1. Run the client in Terminal 2.
+
+Filename: server.c
+-----------------
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <arpa/inet.h>
+
+int main()
+{
+    int s, c, f, n, yes = 1;
+    char name[40] = {0}, buf[20000] = "File not found";
+    struct sockaddr_in addr = {0};
+
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(6490);
+    addr.sin_addr.s_addr = INADDR_ANY;
+    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) < 0) { perror("bind"); return 1; }
+    listen(s, 5);
+    printf("SERVER is online!\nSERVER: Waiting for the client...\n");
+
+    c = accept(s, NULL, NULL);
+    recv(c, name, sizeof(name) - 1, 0);
+    printf("SERVER: File requested: '%s'\n", name);
+    if ((f = open(name, O_RDONLY)) >= 0) {
+        n = read(f, buf, sizeof(buf) - 1);
+        buf[n > 0 ? n : 0] = '\0';
+        close(f);
+        printf("SERVER: '%s' found and ready to transfer.\n", name);
+    } else
+        printf("File not found\n");
+
+    send(c, buf, strlen(buf) + 1, 0);
+    close(c);
+    close(s);
+    printf("Transfer successful\n");
+    return 0;
+}
+
+Filename: client.c
+-----------------
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+int main()
+{
+    int s, n;
+    char name[40], buf[20000];
+    struct sockaddr_in addr = {0};
+
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(6490);
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+    if (connect(s, (struct sockaddr *)&addr, sizeof(addr)) < 0) { perror("connect"); return 1; }
+
+    printf("CLIENT is online!\nCLIENT: Enter the filename to be displayed: ");
+    scanf("%39s", name);
+    send(s, name, strlen(name) + 1, 0);
+
+    n = recv(s, buf, sizeof(buf) - 1, MSG_WAITALL);
+    buf[n > 0 ? n : 0] = '\0';
+    printf("Displaying the contents of '%s':\n\n%s\n", name, buf);
+    close(s);
+    return 0;
+}
+
+Compile and run (two terminals):
+
+Terminal 1:
+    gcc server.c -o server
+    ./server
+
+Terminal 2:
+    gcc client.c -o client
+    ./client
+
+When prompted, enter:
+    file
+
+NOTE
+----
+This lab example transfers a small text file over localhost (127.0.0.1) using
+TCP port 6490. Keep the file named 'file' in the server's current directory.
+
+
+END OF CN LAB PROGRAMS 1-10
+===========================
